@@ -77,6 +77,8 @@ const blank=start=>({app:'miscuentas',v:1,start,rate:null,rateT:null,bk:null,mon
 const raw=(m,c)=>D.mon[m]?.it?.[c]||null, incs=m=>D.mon[m]?.inc||[];
 const cell=(m,c)=>((D.mon[m]??={}).it??={})[c]??={}, incL=m=>(D.mon[m]??={}).inc??=[];
 const con=id=>D.con.find(c=>c.id===id), acc=id=>D.acc.find(a=>a.id===id);
+/* reparte las cuotas que faltan, una por mes desde o.m */
+const cuotas=(o,de,tot,gr)=>Array.from({length:tot-de+1},(_,k)=>({...o,id:uid(),m:addM(o.m,k),cu:de+k,ct:tot,gr}));
 const gifts=m=>D.gif.filter(g=>g.m===m);
 function shows(c,m){const it=raw(m,c.id);if(it?.skip)return false;if(it&&Object.keys(it).length)return true;if(c.k==='regalos'&&gifts(m).length)return true;
   if(m<c.from||(c.to&&m>=c.to))return false;const d=diffM(c.from,m);return c.each?d%c.each===0:d===0}
@@ -188,11 +190,12 @@ function cuenta(c,x){if(x.amt==null)return'<p class="mut">Completá los montos y
 const ord=(a,b)=>(a.due||'9').localeCompare(b.due||'9')||a.c.n.localeCompare(b.c.n,'es');
 function pagos(){
   const i=items(M),p=i.filter(x=>!x.done).sort(ord),h=i.filter(x=>x.done).sort(ord),at=M>=nowM()?months([D.start,...Object.keys(D.mon)].sort()[0],addM(M,-1)).flatMap(m=>items(m).filter(x=>x.pend>0)).sort(ord):[];
-  const vacio=!Object.keys(D.mon).length&&!D.acc.some(a=>a.amt);
+  const sk=D.con.filter(c=>raw(M,c.id)?.skip&&c.k!=='regalos'),vacio=!Object.keys(D.mon).length&&!D.acc.some(a=>a.amt);
   $('main').innerHTML=`${vacio?`<section><h2>Para empezar</h2><div class="paso"><button data-a="tab" data-v="plata"><strong>Cuánta plata tenés</strong><span class="mut">Cuentas, FCI y dólares, más lo que esperás cobrar</span></button><button data-a="tab" data-v="ajustes"><strong>Qué día vence cada cosa</strong><span class="mut">Se carga una vez y se repite todos los meses</span></button></div></section>`:''}
   ${at.length?`<section><h2 style="margin-bottom:12px">Quedó de meses anteriores</h2>${at.map(x=>fila({...x,c:{...x.c,n:x.c.n+' de '+mC(x.m)}})).join('')}</section>`:''}
   <section><h2 style="margin-bottom:12px">Por pagar</h2>${p.map(fila).join('')||'<p class="mut">No queda nada pendiente este mes.</p>'}</section>
   ${h.length?`<section><h2 style="margin-bottom:12px">Listo</h2>${h.map(fila).join('')}</section>`:''}
+  ${sk.length?`<section><h2 style="margin-bottom:12px">No tocan este mes</h2>${sk.map(c=>`<div class="ln"><strong>${esc(c.n)}</strong><button class="txt" data-a="unskip" data-v="${esc(c.id)}">Volver a mostrar</button></div>`).join('')}</section>`:''}
   <section class="row"><button class="pri" data-a="uno">Agregar un gasto</button><button data-a="ics">Descargar todos para el calendario</button></section>`}
 function plata(){
   const l=[...incs(M)].sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')),ant=incs(addM(M,-1)),tot=l.filter(i=>i.cur==='ARS').reduce((s,i)=>s+i.amt,0);
@@ -205,7 +208,7 @@ function plata(){
 function regalos(){
   const l=gifts(M),t=r2(l.reduce((s,g)=>s+g.amt,0)),by={};l.forEach(g=>by[g.who||'Sin nombre']=r2((by[g.who||'Sin nombre']||0)+g.amt));const c=D.con.find(c=>c.k==='regalos'),i=c&&l.length?item(c,M):null;
   $('ttl').textContent=t?`${pr(t)} para rendir`:'Nada para rendir';$('sub').textContent=`Regalos que compró otra persona y le devolvés en ${mC(M)}.${i?.done?' Ya está pagado.':''}`;
-  $('main').innerHTML=`${l.length?`<section><h2 style="margin-bottom:12px">A quién</h2>${Object.entries(by).map(([w,n])=>`<div class="ln"><strong>${esc(w)}</strong><strong class="n">${pl(n)}</strong></div>`).join('')}</section><section><h2 style="margin-bottom:12px">Detalle</h2>${l.map(g=>`<div class="ln"><button class="b" data-a="gif" data-v="${esc(g.id)}"><strong>${esc(g.n)}</strong><span class="sm mut">Lo compró ${esc(g.who||'alguien')}${g.date?' el '+dN(g.date):''}</span></button><span class="n" style="font-weight:700">${pl(g.amt)}</span></div>`).join('')}</section>`:'<p class="mut">Cuando tu mamá o tus hermanos compren un regalo, anotalo en el momento. Queda sumado en los pagos del mes siguiente.</p>'}
+  $('main').innerHTML=`${l.length?`<section><h2 style="margin-bottom:12px">A quién</h2>${Object.entries(by).map(([w,n])=>`<div class="ln"><strong>${esc(w)}</strong><strong class="n">${pl(n)}</strong></div>`).join('')}</section><section><h2 style="margin-bottom:12px">Detalle</h2>${l.map(g=>`<div class="ln"><button class="b" data-a="gif" data-v="${esc(g.id)}"><strong>${esc(g.n)}</strong><span class="sm mut">${g.ct?`Cuota ${+g.cu} de ${+g.ct}. `:''}Lo compró ${esc(g.who||'alguien')}${g.date?' el '+dN(g.date):''}</span></button><span class="n" style="font-weight:700">${pl(g.amt)}</span></div>`).join('')}</section>`:'<p class="mut">Cuando tu mamá o tus hermanos compren un regalo, anotalo en el momento. Queda sumado en los pagos del mes siguiente.</p>'}
   <section><button class="pri" data-a="gif">Anotar un regalo</button></section>`}
 const EA={1:'Todos los meses',2:'Cada 2 meses',3:'Cada 3 meses',6:'Cada 6 meses',12:'Una vez por año',0:'Una sola vez'};
 function ajustes(){
@@ -269,8 +272,17 @@ const A={
   copInc(){act(()=>{for(const i of incs(addM(M,-1)))incL(M).push({...i,id:uid(),got:null,date:i.date?M+'-'+p2(Math.min(+i.date.slice(8),lastDay(M))):null})},'Ingresos traídos. Revisá los montos.')},
   rate(){form('Cotización del dólar',F('r','Pesos por dólar',inp(D.rate)),()=>{const r=g('r','Pesos por dólar',1);if(!r)throw new Mal('Tiene que ser mayor que cero.');D.rate=r;D.rateT=today();return'Cotización guardada.'})},
   async dol(v){say('Buscando cotización…');try{const r=await fetch('https://dolarapi.com/v1/dolares/'+v);if(!r.ok)throw 0;const j=await r.json(),n=Number(j.compra);if(!(n>0))throw 0;act(()=>{D.rate=r2(n);D.rateT=today()},'Cotización de compra actualizada.')}catch{say('No se pudo traer. Cargala a mano.')}},
-  gif(v){const x=D.gif.find(k=>k.id===v),t=today(),prox=addM(t.slice(0,7),1),ms=[...new Set([M,t.slice(0,7),prox,addM(prox,1),x?.m].filter(Boolean))].sort();
-    form(x?'Regalo':'Anotar un regalo',F('n','Qué es',x?.n,{x:1,p:'Ej.: Cumple de Sofi'})+F('who','Quién lo compró',x?.who,{x:1,p:'Mamá, hermano…'})+`<div class="two">${F('amt','Tu parte',x?inp(x.amt):'')}${F('dt','Fecha de compra',x?.date||t,{t:'date'})}</div>`+S('m','Lo rendís en',ms.map(m=>[m,cap(mN(m))]),x?.m||prox),()=>{const o={n:gt('n','Qué es'),who:cap($('who').value.trim()),amt:g('amt','Tu parte',1),date:$('dt').value||null,m:$('m').value};x?Object.assign(x,o):D.gif.push({id:uid(),...o});for(const c of D.con)if(c.k==='regalos'&&raw(o.m,c.id)?.skip)delete raw(o.m,c.id).skip;M=o.m<D.start?D.start:o.m;return`Queda en los pagos de ${mC(o.m)}.`},{extra:x?`<button type="button" class="txt" data-a="delGif" data-v="${esc(v)}">Borrar</button>`:''})},
+  gif(v){const x=D.gif.find(k=>k.id===v),sig=x?.gr?D.gif.filter(y=>y.gr===x.gr&&y.cu>x.cu):[],t=today(),prox=addM(t.slice(0,7),1),ms=[...new Set([M,t.slice(0,7),prox,addM(prox,1),x?.m].filter(Boolean))].sort();
+    form(x?'Regalo':'Anotar un regalo',F('n','Qué es',x?.n,{x:1,p:'Ej.: Cumple de Sofi'})+F('who','Quién lo compró',x?.who,{x:1,p:'Mamá, hermano…'})+`<div class="two">${F('amt',x&&!x.ct?'Tu parte':'Tu parte (por cuota)',x?inp(x.amt):'')}${F('dt','Fecha de compra',x?x.date||'':t,{t:'date'})}</div>`+(x?'':`<div class="two">${F('cu','Cuota que toca ahora','',{p:'Ej.: 3',h:'Si es en cuotas.'})}${F('ct','Total de cuotas','',{p:'Ej.: 6',h:'Si es en cuotas.'})}</div>`)+S('m',x?'Lo rendís en':'Lo rendís en (o la cuota que toca)',ms.map(m=>[m,cap(mN(m))]),x?.m||prox)+(sig.length?C('sg',`Cambiar también las ${sig.length===1?'cuota que sigue':sig.length+' cuotas que siguen'}`,1).replace('las cuota ','la cuota '):'')+'<p id="pv" class="mut"></p>',
+      ()=>{const o={n:gt('n','Qué es'),who:cap($('who').value.trim()),amt:g('amt','Tu parte',1),date:$('dt').value||null,m:$('m').value};let l=[o.m],msg=`Queda en los pagos de ${mC(o.m)}.`;
+        if(x){Object.assign(x,o);if($('sg')?.checked)for(const y of sig)Object.assign(y,{n:o.n,who:o.who,amt:o.amt,date:o.date})}
+        else{const a=g('cu','Cuota que toca ahora'),b=g('ct','Total de cuotas');if(a!=null&&b==null){$('ct').focus();throw new Mal('Falta el total de cuotas.')}
+          if(b!=null){const de=a??1;if(de<1||b<de||b>60||de%1||b%1)throw new Mal('Revisá las cuotas: la que toca no puede ser mayor que el total (hasta 60).');const q=cuotas(o,de,b,uid());D.gif.push(...q);l=q.map(y=>y.m);if(q.length>1)msg=`${q.length} cuotas, de ${mN(l[0])} a ${mN(l.at(-1))}.`}else D.gif.push({id:uid(),...o})}
+        for(const m of l)for(const c of D.con)if(c.k==='regalos'&&raw(m,c.id)?.skip)delete raw(m,c.id).skip;M=o.m<D.start?D.start:o.m;return msg},
+      {extra:x?`<button type="button" class="txt" data-a="delGif" data-v="${esc(v)}">Borrar</button>${sig.length?`<button type="button" class="txt" data-a="delGifs" data-v="${esc(v)}">Borrar esta y las que siguen</button>`:''}`:'',
+      live(){if(x)return;const a=soft('cu')??1,b=soft('ct'),m=$('m').value;$('pv').textContent=b&&b>=a&&b<=60&&a>=1&&a%1===0&&b%1===0?`Se anotan ${b-a+1===1?'1 cuota':b-a+1+' cuotas'}: de ${mN(m)} a ${mN(addM(m,b-a))}.`:''}})},
+  delGifs(v){$('dlg').close();const x=D.gif.find(k=>k.id===v);act(()=>D.gif=D.gif.filter(y=>!(y.gr===x.gr&&y.cu>=x.cu)),'Cuotas borradas.')},
+  unskip(v){act(()=>{const d=cell(M,v);delete d.skip;if(!Object.keys(d).length)delete D.mon[M].it[v]},'Volvió a '+mC(M)+'.')},
   delGif(v){$('dlg').close();act(()=>D.gif=D.gif.filter(x=>x.id!==v),'Regalo borrado.')},
   uno(){form('Gasto de '+mC(M),F('n','Qué es','',{x:1,p:'Ej.: Arreglo del auto'})+F('amt','Monto','')+F('dt','Vencimiento','',{t:'date'})+S('ea','Se repite',Object.entries(EA).sort((a,b)=>+a[0]-+b[0]),0),()=>{const n=gt('n','Qué es'),a=g('amt','Monto'),d=$('dt').value,e=+$('ea').value,id=uid();D.con.push({id,n,k:'comun',day:d?+d.slice(8):null,fijo:true,each:e,from:M,to:null,via:'',upd:null,updEach:3});const o=cell(M,id);if(a!=null)o.amt=a;if(d&&!d.startsWith(M))o.due=d;if(!Object.keys(o).length)delete D.mon[M].it[id];return'Gasto agregado.'})},
   con(v){const c=con(v),sp=c&&['alquiler','agua','regalos'].includes(c.k),hoy=nowM(),ms=c?[...new Set([c.from,...months(addM(hoy,-1),addM(hoy,12))])].sort():months(hoy,addM(hoy,12));

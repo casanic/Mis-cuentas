@@ -1,4 +1,4 @@
-const C='mis-cuentas-3',F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='mis-cuentas-4',F=['./','manifest.webmanifest','icon-192.png','icon-512.png'];
 addEventListener('install',e=>{skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F)))});
 addEventListener('activate',e=>e.waitUntil(clients.claim()));
 addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
